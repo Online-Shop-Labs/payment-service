@@ -2,7 +2,6 @@
 package com.cartnova.payment;
 
 import com.cartnova.payment.model.Payment;
-import com.cartnova.payment.model.PaymentStatus;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,6 +9,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.UUID;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -134,12 +135,14 @@ class PaymentServiceApplicationTests {
     @Test
     void shouldGetPaymentsByOrderId() throws Exception {
 
-        createTestPayment();
+        Payment payment = createTestPayment();
 
-        mockMvc.perform(get("/api/payments/order/ORDER-001"))
+        mockMvc.perform(get(
+                        "/api/payments/order/" + payment.getOrderId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].orderId").value("ORDER-001"));
+                .andExpect(jsonPath("$[0].orderId")
+                        .value(payment.getOrderId()));
     }
 
     @Test
@@ -216,9 +219,16 @@ class PaymentServiceApplicationTests {
 
     private Payment createTestPayment() throws Exception {
 
+        String uniqueOrderId = "ORDER-" + UUID.randomUUID();
+
+        String request = PAYMENT_REQUEST.replace(
+                "ORDER-001",
+                uniqueOrderId
+        );
+
         String response = mockMvc.perform(post("/api/payments")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(PAYMENT_REQUEST))
+                        .content(request))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse()
