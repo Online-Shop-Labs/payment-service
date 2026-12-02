@@ -35,9 +35,7 @@ pipeline {
                 sh '''
                     set -eu
 
-                    echo "=========================================="
                     echo "PAYMENT SERVICE SOURCE CHECKOUT"
-                    echo "=========================================="
 
                     echo "Repository: ${JOB_NAME}"
                     echo "Branch: ${BRANCH_NAME:-main}"
@@ -58,9 +56,7 @@ pipeline {
                 sh '''
                     set -eu
 
-                    echo "=========================================="
                     echo "GRADLE BUILD AND UNIT TESTS"
-                    echo "=========================================="
 
                     mkdir -p "$HOME/.gradle"
 
@@ -73,11 +69,11 @@ pipeline {
                         gradle:8.14-jdk17 \
                         gradle --no-daemon clean test bootJar
 
-                    echo "Gradle build and tests completed."
+                    test -s build/libs/payment-service-1.0.0.jar
 
                     ls -lh build/libs/payment-service-1.0.0.jar
 
-                    test -s build/libs/payment-service-1.0.0.jar
+                    echo "Gradle build and tests completed."
                 '''
 
                 junit(
@@ -155,10 +151,11 @@ pipeline {
                 sh '''
                     set -eu
 
+                    echo "BUILDING PAYMENT SERVICE IMAGE"
+
                     docker build \
                         --pull \
                         -t "${IMAGE_NAME}:${BUILD_NUMBER}" \
-                        -t "${IMAGE_NAME}:latest" \
                         .
 
                     docker images "${IMAGE_NAME}"
@@ -204,10 +201,12 @@ pipeline {
                                 --username AWS \
                                 --password-stdin "${ECR_REGISTRY}"
 
-                        docker push "${IMAGE_NAME}:${BUILD_NUMBER}"
-                        docker push "${IMAGE_NAME}:latest"
+                        echo "Pushing immutable build tag: ${BUILD_NUMBER}"
 
-                        echo "Payment Service image pushed successfully."
+                        docker push "${IMAGE_NAME}:${BUILD_NUMBER}"
+
+                        echo "Versioned image pushed successfully."
+                        echo "Image: ${IMAGE_NAME}:${BUILD_NUMBER}"
                     '''
                 }
             }
@@ -224,9 +223,7 @@ pipeline {
                     sh '''
                         set -eu
 
-                        echo "=========================================="
                         echo "PREPARING KUBERNETES ACCESS"
-                        echo "=========================================="
 
                         test -s "${K8S_CA_FILE}"
 
@@ -256,12 +253,10 @@ pipeline {
 
                         export KUBECONFIG="${KUBECONFIG_FILE}"
 
-                        echo "Checking access inside namespace ${K8S_NAMESPACE}."
-
                         kubectl get pods \
                             --namespace="${K8S_NAMESPACE}"
 
-                        echo "Namespace-scoped Kubernetes access verified."
+                        echo "Kubernetes access verified."
                     '''
                 }
             }
@@ -310,9 +305,7 @@ pipeline {
                 sh '''
                     set -eu
 
-                    echo "=========================================="
                     echo "DEPLOYING PAYMENT SERVICE TO DEV"
-                    echo "=========================================="
 
                     export KUBECONFIG="${WORKSPACE}/.kubeconfig"
 
@@ -376,7 +369,7 @@ pipeline {
                     kubectl get ingress payment-service \
                         --namespace="${K8S_NAMESPACE}"
 
-                    echo "Payment Service deployment verification completed."
+                    echo "Payment Service verification completed."
                 '''
             }
         }
