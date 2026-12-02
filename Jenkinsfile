@@ -75,7 +75,6 @@ pipeline {
 
                     echo "Gradle build and tests completed."
 
-                    echo "Generated application JAR:"
                     ls -lh build/libs/payment-service-1.0.0.jar
 
                     test -s build/libs/payment-service-1.0.0.jar
@@ -103,8 +102,6 @@ pipeline {
                             sh """
                                 set -eu
 
-                                echo "Starting Payment Service SonarQube analysis."
-
                                 "${scannerHome}/bin/sonar-scanner" \
                                     -Dsonar.projectKey=${SONAR_PROJECT_KEY} \
                                     -Dsonar.projectName="CartNova Payment Service" \
@@ -114,8 +111,6 @@ pipeline {
                                     -Dsonar.java.test.binaries=build/classes/java/test \
                                     -Dsonar.junit.reportPaths=build/test-results/test \
                                     -Dsonar.token=\$SONAR_TOKEN
-
-                                echo "SonarQube analysis submitted."
                             """
                         }
                     }
@@ -144,10 +139,6 @@ pipeline {
                 sh '''
                     set -eu
 
-                    echo "=========================================="
-                    echo "TRIVY FILESYSTEM SECURITY SCAN"
-                    echo "=========================================="
-
                     trivy fs \
                         --scanners vuln,secret,misconfig \
                         --severity HIGH,CRITICAL \
@@ -164,10 +155,6 @@ pipeline {
                 sh '''
                     set -eu
 
-                    echo "=========================================="
-                    echo "BUILDING PAYMENT SERVICE IMAGE"
-                    echo "=========================================="
-
                     docker build \
                         --pull \
                         -t "${IMAGE_NAME}:${BUILD_NUMBER}" \
@@ -183,10 +170,6 @@ pipeline {
             steps {
                 sh '''
                     set -eu
-
-                    echo "=========================================="
-                    echo "TRIVY CONTAINER IMAGE SCAN"
-                    echo "=========================================="
 
                     trivy image \
                         --severity HIGH,CRITICAL \
@@ -210,10 +193,6 @@ pipeline {
                     sh '''
                         set -eu
 
-                        echo "=========================================="
-                        echo "AWS ECR LOGIN AND IMAGE PUSH"
-                        echo "=========================================="
-
                         export AWS_DEFAULT_REGION="${AWS_REGION}"
                         export AWS_REGION="${AWS_REGION}"
 
@@ -229,7 +208,6 @@ pipeline {
                         docker push "${IMAGE_NAME}:latest"
 
                         echo "Payment Service image pushed successfully."
-                        echo "Image: ${IMAGE_NAME}:${BUILD_NUMBER}"
                     '''
                 }
             }
@@ -278,10 +256,12 @@ pipeline {
 
                         export KUBECONFIG="${KUBECONFIG_FILE}"
 
-                        kubectl get namespace "${K8S_NAMESPACE}"
-                        kubectl get nodes
+                        echo "Checking access inside namespace ${K8S_NAMESPACE}."
 
-                        echo "Kubernetes access prepared."
+                        kubectl get pods \
+                            --namespace="${K8S_NAMESPACE}"
+
+                        echo "Namespace-scoped Kubernetes access verified."
                     '''
                 }
             }
@@ -303,12 +283,7 @@ pipeline {
                     sh '''
                         set -eu
 
-                        echo "=========================================="
-                        echo "PREPARING ECR IMAGE PULL SECRET"
-                        echo "=========================================="
-
                         export AWS_DEFAULT_REGION="${AWS_REGION}"
-
                         export KUBECONFIG="${WORKSPACE}/.kubeconfig"
 
                         ECR_PASSWORD="$(aws ecr get-login-password \
@@ -350,8 +325,6 @@ pipeline {
                         https://github.com/Online-Shop-Labs/helm-charts.git \
                         "${HELM_REPO_DIR}"
 
-                    echo "Validating Payment Service Helm chart."
-
                     helm lint "${HELM_REPO_DIR}/payment-service"
 
                     helm template payment-service \
@@ -359,8 +332,6 @@ pipeline {
                         --namespace "${K8S_NAMESPACE}" \
                         --set image.repository="${IMAGE_NAME}" \
                         --set image.tag="${BUILD_NUMBER}"
-
-                    echo "Deploying Helm release."
 
                     helm upgrade --install payment-service \
                         "${HELM_REPO_DIR}/payment-service" \
@@ -370,7 +341,7 @@ pipeline {
                         --wait \
                         --timeout 180s
 
-                    echo "Helm deployment command completed."
+                    echo "Helm deployment completed."
                 '''
             }
         }
@@ -380,10 +351,6 @@ pipeline {
                 sh '''
                     set -eu
 
-                    echo "=========================================="
-                    echo "VERIFYING PAYMENT SERVICE DEPLOYMENT"
-                    echo "=========================================="
-
                     export KUBECONFIG="${WORKSPACE}/.kubeconfig"
 
                     kubectl rollout status \
@@ -391,29 +358,24 @@ pipeline {
                         --namespace="${K8S_NAMESPACE}" \
                         --timeout=180s
 
-                    echo ""
                     echo "Deployment:"
                     kubectl get deployment payment-service \
                         --namespace="${K8S_NAMESPACE}"
 
-                    echo ""
                     echo "Pods:"
                     kubectl get pods \
                         --namespace="${K8S_NAMESPACE}" \
                         -l app.kubernetes.io/instance=payment-service \
                         -o wide
 
-                    echo ""
                     echo "Service:"
                     kubectl get service payment-service \
                         --namespace="${K8S_NAMESPACE}"
 
-                    echo ""
                     echo "Ingress:"
                     kubectl get ingress payment-service \
                         --namespace="${K8S_NAMESPACE}"
 
-                    echo ""
                     echo "Payment Service deployment verification completed."
                 '''
             }
